@@ -1,17 +1,40 @@
-# Safecity-Ai
-fine tuning  a transfer lreaning model o yolov5 to help us find no helmet and no seatbelt violation in video and photo feed of cctv camera on road side
+# SafeCityAI
 
-## Current Engineering Bottlenecks & Debugging Roadmap
+I used YOLOv5s to detect two types of traffic violations in road images: no helmet and no seat belt. The Flask app accepts an image or video, runs the model and returns the detections. The `/predict` endpoint returns the detected class, score and bounding box as JSON.
 
-The core frame-processing logic and model integration are functional, but the prototype currently experiences structural issues under specific edge cases. 
+## Files
 
-### Known Issues:
-1. One and only issue occuring in the model is that it fail when its subjected to video which are taken from heights as i aint able to upload data here, only thing wrong from what i think is that my data was more like camera taking photos from low heights and thats why i think its failing when applied to indian traffic videos , and its failing majorly at pointing no helmet cases, if its used on uploading photo it isnt throughing error and is actually good at detecting, i dont know why it contius to fail on video thing
+- `server.py` contains the Flask app and the image, video and API routes.
+- `model/best.pt` is the trained YOLOv5 checkpoint used by the app.
+- `Notebook/Environment Setup & Training.ipynb` records the environment setup, training command and plots.
+- `results/training_log.csv` contains the 20-epoch log supplied with this project.
+- `data/custom_traffic.yaml.example` shows the dataset folder layout expected by the training notebook.
 
-### Next Steps for Optimization:
-* Implement asynchronous frame batching to decouple the video stream input from the model inference loop.
-* Set up proper exception handling blocks within `server.py` to prevent server crashes during unaligned data inputs.
+The image dataset and labels are not included. Copy `data/custom_traffic.yaml.example` to `data/custom_traffic.yaml` and update the `path` value before training. The notebook also contains Windows paths from the original training machine; update those paths before running it somewhere else.
 
-###One note for every reader
+## Run the app
 
-* I hadnt being able to push my all the file including data folder and other mentioned in my notebook due to come distrubance on my laptop so please go with it, server.py is good to go, and i had temporarly uploaded the weights of my final fine tuned model into this model folder as best.pt and made changes in the server.py so you can test run it anytime
+The app loads `model/best.pt` through PyTorch Hub. The first run needs an internet connection so the YOLOv5 code can be downloaded.
+
+Create a virtual environment, install the packages and start the server:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python server.py
+```
+
+Open `http://127.0.0.1:5000` in a browser. The app has routes for image upload, video upload and `/predict`.
+
+## API
+
+Send a POST request to `/predict` with an image in a multipart form field named `image`. The response contains the class, score and bounding box for each detection. The box is returned as `[x, y, width, height]`.
+
+## Training notes
+
+The notebook uses YOLOv5s, 640-pixel images, batch size 16 and a command requesting 100 epochs. I kept the original command in the notebook, but check it against the YOLOv5 version you clone before starting a new run. The available CSV contains 20 epochs (0 to 19), so it may be from a shorter or separate run. The log does not identify the checkpoint it belongs to. See `docs/TRAINING_LOG_NOTES.md` before quoting these metrics.
+
+## Current limitation
+
+I saw weaker no-helmet detections in some videos recorded from higher camera positions. The training images contain more low-angle views, so the model needs more testing on elevated CCTV footage. The video route processes frames one at a time. This is a project prototype, not a deployed traffic enforcement system.

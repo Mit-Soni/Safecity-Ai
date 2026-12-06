@@ -9,12 +9,12 @@ from flask import Flask, request, jsonify, send_from_directory, render_template_
 
 app = Flask(__name__)
 
-# Configuration paths
+# Paths used for the model, uploads and output files
 MODEL_WEIGHTS_PATH = "model/best.pt"
 UPLOAD_FOLDER = r"model/app_uploads"
 OUTPUT_FOLDER = r"model/detect"
 
-# Normalize paths for clean Windows OS handling
+# Convert the upload and output paths to absolute paths
 UPLOAD_FOLDER = os.path.abspath(os.path.normpath(UPLOAD_FOLDER))
 OUTPUT_FOLDER = os.path.abspath(os.path.normpath(OUTPUT_FOLDER))
 
@@ -137,14 +137,14 @@ def process_video():
     filename = secure_filename(video_file.filename)
     raw_video_path = os.path.abspath(os.path.normpath(os.path.join(app.config['UPLOAD_FOLDER'], filename)))
     
-    # Wipe old temporary file instances to prevent access locks
+    # Remove an earlier upload with the same name, if it exists
     if os.path.exists(raw_video_path):
         try: os.remove(raw_video_path)
         except: pass
 
     video_file.save(raw_video_path)
 
-    # Multi-backend reader hook
+    # Try the default video reader first, then use the Windows backend if needed
     cap = cv2.VideoCapture(raw_video_path)
     if not cap.isOpened():
         cap = cv2.VideoCapture(raw_video_path, cv2.CAP_MSMF)
@@ -162,15 +162,15 @@ def process_video():
     output_filename = f"web_{base_name}_{int(time.time())}.mp4"
     output_path = os.path.abspath(os.path.normpath(os.path.join(OUTPUT_FOLDER, output_filename)))
 
-    # FIX: Explicitly forcing Windows Microsoft Media Foundation pipeline with 'avc1'
+    # Try the Windows Media Foundation video writer with H.264
     fourcc = cv2.VideoWriter_fourcc(*'avc1')
     out = cv2.VideoWriter(output_path, cv2.CAP_MSMF, fourcc, fps, (width, height))
 
-    # Fallback Option 1: Try default pipeline if MSMF is locked
+    # Try the default video writer if the Windows writer does not open
     if not out.isOpened():
         out = cv2.VideoWriter(output_path, fourcc, fps, (width, height))
         
-    # Fallback Option 2: Fall back to 'mp4v' if system completely rejects H.264 compilation
+    # Use MP4V if the H.264 writer is not available
     if not out.isOpened():
         fourcc = cv2.VideoWriter_fourcc(*'mp4v')
         out = cv2.VideoWriter(output_path, fourcc, fps, (width, height))
@@ -197,7 +197,7 @@ def process_video():
         return f"Video rendering stream processing failure: {str(e)}", 500
     finally:
         cap.release()
-        out.release()  # Essential step: Forces Windows to append the missing 'moov' atom index header
+        out.release()  # Release the writer so the MP4 file is finalized
 
     runtime_url = f"/outputs/{output_filename}"
     return render_template_string(DASHBOARD_HTML, video_url=runtime_url, image_url=None)
